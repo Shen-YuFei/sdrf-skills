@@ -2,7 +2,7 @@
 
 ## Overview
 
-20 structured workflow files that encode expert-level SDRF (Sample and Data
+Structured workflow files that encode expert-level SDRF (Sample and Data
 Relationship Format) annotation methodology for proteomics.
 
 ## Skills Directory

@@ -23,14 +23,13 @@ README.md alone carries three contradictory numbers, and commit `d5c4c70` exists
 ## Commands
 
 ```bash
-# Tests (126, ~2s, no network). CI runs: python -m pytest tests/ -v --tb=short
+# Tests (no network). CI runs: python -m pytest tests/ -v --tb=short
 python -m pytest tests/ -q
 python -m pytest tests/test_parser.py -q                                # single file
 python -m pytest tests/test_services.py::TestPRIDEClient::test_get_project_mock -q  # single test (tests use classes)
 python -m pytest tests/ -q -k unimod                                    # by keyword
 
-# Lint — NOT in CI, and currently RED: 32 errors (28 F401, 4 F541), all auto-fixable.
-# tools/review_gate.py is clean; the rest predates it. Run `ruff check --fix` before gating on it.
+# Lint — NOT in CI. Run `ruff check --fix` before gating on it.
 ruff check tools/ tests/
 
 # Submodule: TWO levels deep (spec/ -> spec/sdrf-proteomics/sdrf-templates).
@@ -44,10 +43,8 @@ sdrf-tools --help   # check, structure, contract, build, score, fix, benchmark, 
                          # bruker-dia, search-params
 ```
 
-`python` is an alias to `python3` here, not a binary — skills invoke bare `python`, assuming an
-activated env. Supported: Python 3.10/3.11/3.12 (CI matrix); `environment.yml` pins only
-`python>=3.10` with no upper bound. **conda is not installed on this machine**, so the README's
-"recommended" conda path does not work here; `uv` is available and `requirements.txt` already assumes it.
+Skills invoke bare `python`, assuming an activated env. Supported: Python 3.10/3.11/3.12 (CI
+matrix); `environment.yml` pins only `python>=3.10` with no upper bound; `requirements.txt` assumes `uv`.
 
 ## Architecture
 
@@ -57,7 +54,7 @@ activated env. Supported: Python 3.10/3.11/3.12 (CI matrix); `environment.yml` p
    files it reads on demand (gathering, sample and technical values, templates, validation, fix
    patterns, cellline, techrefine, review checks, reconcile, format rules, explaining, OLS lookup,
    setup, planning);
-   `references/format-rules.md` is the single canonical copy of the format rules; the two review-gate skills ship `references/review-contract.md` and
+   `references/format-rules.md` is the single canonical copy of the format rules; `sdrf-adversarial-review` ships `references/review-contract.md` and
    `agents/openai.yaml`. A SKILL.md is resident every turn once invoked, so its length is a per-turn
    cost - keep cores short and put detail in `references/`.
 2. `tools/` — offline-first Python. `contract` and `build` are what `sdrf-annotate` runs (Steps 3
@@ -76,9 +73,9 @@ activated env. Supported: Python 3.10/3.11/3.12 (CI matrix); `environment.yml` p
 annotating, ends every annotation with a fresh-context `sdrf-adversarial-review` (Step 9.5: manifest,
 track, dispatch, repair, re-review, gate), and in review mode does what `sdrf-review` and
 `sdrf-annotate-reviewed` used to. `sdrf-campaign` screens a class of studies and loops `annotate` over the included ones. `contribute` runs `sdrf-tools review-gate gate` before publishing. `sdrf-tools doctor` replaces `setup`; validate, fix, knowledge, techrefine and cellline are
-references and tool commands now. Removed 2026-09-23: `sdrf-review`, `sdrf-annotate-reviewed`, `sdrf-design` (folded into
-annotate's review mode and `references/review-checks.md`), `sdrf-templates` (now
-`sdrf-annotate/references/templates.md`), `sdrf-convert` (a README block). None of this routing is covered by CI
+references and tool commands. Review and design checks live in annotate's review mode and
+`references/review-checks.md`, templates in `sdrf-annotate/references/templates.md`, conversion in a
+README block. None of this routing is covered by CI
 (`tools-tests.yml` ignores `skills/**`).
 
 **Bundled paths resolve against the bundle root, not the cwd.** The spec references in `skills/`
@@ -92,19 +89,19 @@ run the helpers as `sdrf-tools …`. `.mcp.json`, `hooks/hooks.json` and the plu
 cwd-relative path. Keep both when adding a skill: installed as a plugin, the cwd is the user's
 project, and a cwd-relative read silently misses (degrading to the hardcoded fallback map).
 
-### Frontmatter schema (uniform across the 14 domain skills — match it exactly)
+### Frontmatter schema (shared by the user-invocable skills — match it exactly)
 
 ```yaml
 ---
 name: sdrf-annotate           # matches the directory (skills/sdrf-annotate/); invoked as /sdrf-skills:sdrf-annotate once installed as a marketplace plugin
-description: Use when the user wants to ... Triggers on ...   # always starts "Use when the user"
+description: Use when the user wants to ... Triggers on ...   # starts "Use when …" or "Use for …"
 user-invocable: true
 argument-hint: "[PXD accession or experiment description]"
 ---
 ```
 
-No skill uses `allowed-tools`, `model`, or `version`. The two review-gate skills are the exception to
-the schema above: they declare only `name` + `description` and are **not** `user-invocable` — they are
+No skill uses `allowed-tools`, `model`, or `version`. `sdrf-adversarial-review` is the exception to
+the schema above: it declares only `name` + `description` and is **not** `user-invocable` — it is
 dispatched by other skills into a fresh context, never typed as a slash command.
 
 ### Adding/renaming a skill: the 6-file lockstep
@@ -214,9 +211,8 @@ reimplementing merge semantics.
 
 ## SDRF invariants (silent-corruption class — wrong output, no exception)
 
-1. **NEVER guess ontology accessions** — always verify via OLS. This is *not* self-enforcing: only
-   `annotate` and `cellline` state it about accessions specifically, and `knowledge` — despite being
-   the "background" skill — contains no such language at all. This file is the only global home for it.
+1. **NEVER guess ontology accessions** — always verify via OLS. This is *not* self-enforcing, and
+   this file is the only global home for it.
 2. **UNIMOD:1 = Acetyl, UNIMOD:21 = Phospho** — the #1 swap. `tools/column_ontology_map.py`'s
    `UNIMOD_KNOWN` is what detects these; every row in it was verified against OLS on 2026-09-21
    (issue #73 found 8 wrong rows, including `UNIMOD:374` → `Propionamide`, which made `check`
@@ -229,9 +225,9 @@ reimplementing merge semantics.
    word, and `uncertain` never belongs in an SDRF.
 4. **Modification format**: `NT=name;AC=UNIMOD:id;TA=aa;MT=Fixed|Variable`. A positional value
    (`Protein N-term`) belongs in `PP=`, not `TA=`.
-5. **All ontology terms carry label + accession** (e.g. "breast carcinoma" / MONDO:0007254). This file
-   is the correct copy — `GEMINI.md:45`, `.cursor/rules/sdrf-skills.mdc:44`, and
-   `.opencode/AGENTS.md:50` all say EFO:0000305; fix those toward this file, not the reverse.
+5. **All ontology terms carry label + accession** (e.g. "breast cancer" / MONDO:0007254). This file
+   is the correct copy — `GEMINI.md`, `.cursor/rules/sdrf-skills.mdc`, and
+   `.opencode/AGENTS.md` all say EFO:0000305; fix those toward this file, not the reverse.
 6. **Duplicate columns are legal and load-bearing**: multiple `comment[modification parameters]` (one
    per mod) and multiple `comment[sdrf template]` (one per template) — both `cardinality: multiple`.
    `tools/sdrf_parser.py` disambiguates with `__N` keys; keying rows by raw name silently reads only
@@ -273,9 +269,9 @@ reimplementing merge semantics.
 
 ## Landmines
 
-- **CI runs no tests on the product.** `tools-tests.yml` is path-filtered to `tools/**`, `tests/**`,
-  `requirements.txt`. A PR touching **only** `skills/**` — the actual product — plus `hooks/`, `mcp/`,
-  `plugin.json`, or docs runs **zero** tests. `check-spec.yml` has no path filter so it runs on every
+- **CI runs no tests on the product.** `tools-tests.yml` is path-filtered to `tools/**`, `mcp/**`, `tests/**`,
+  `requirements.txt`, `environment.yml` and `pyproject.toml`. A PR touching **only** `skills/**` — the actual
+  product — plus `hooks/`, `plugin.json`, or docs runs **zero** tests. `check-spec.yml` has no path filter so it runs on every
   PR, but only warns when the spec is stale; it never fails the build.
 - **Fixture path-filter gap**: `tests/conftest.py` reads `examples/PXD_synthetic.sdrf.tsv` and
   `tools/cellline_db.py` defaults to `data/*.tsv`, but neither `examples/**` nor `data/**` is in the CI
@@ -284,6 +280,5 @@ reimplementing merge semantics.
   byte-for-byte equal `f"{base_url}{endpoint}|{params}"`. Any mismatch issues a **live** request to
   Cellosaurus/UniProt/EBI instead of failing. Prefer `MagicMock(spec=OLSClient)` injection, as
   `tests/test_hallucination.py` does.
-- **Dead code**: `tools/services.py` is imported only by its own test.
-- `tools/sdrf_fixer.py` implements **7** fix patterns, not the 10 its own docstring and the README
-  claim (comments number them 1,3,4,5,6,7,9).
+- `tools/sdrf_fixer.py` implements **8** fix patterns, not the 10 its own docstring claims (comments
+  number them 0,1,3,4,5,6,7,9).
